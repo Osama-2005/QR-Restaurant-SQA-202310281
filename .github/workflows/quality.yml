@@ -144,7 +144,7 @@ jobs:
       # Trivy 0.35.0 is the release that was NOT touched by the March 2026 supply-chain
       # attack on trivy-action (CVE-2026-33634). Never use a moving tag for a security scanner.
       - name: Trivy report (HIGH, MEDIUM) - does not fail
-        uses: aquasecurity/trivy-action@0.35.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: qr-restaurant:${{ github.sha }}
           severity: HIGH,MEDIUM
@@ -153,7 +153,7 @@ jobs:
           format: table
 
       - name: Trivy gate (CRITICAL) - fails the build
-        uses: aquasecurity/trivy-action@0.35.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: qr-restaurant:${{ github.sha }}
           severity: CRITICAL
