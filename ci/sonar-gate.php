@@ -46,7 +46,7 @@ function readProperties(string $file): array
     return $properties;
 }
 
-// Call the SonarQube Web API and return the decoded JSON
+// Call the SonarQube Web API and return the decoded JSON (or the error list)
 function sonarGet(string $path, array $query, string $token): array
 {
     $url = SONAR_URL . $path . '?' . http_build_query($query);
@@ -57,11 +57,36 @@ function sonarGet(string $path, array $query, string $token): array
     ]]);
     $body = @file_get_contents($url, false, $context);
     $data = $body === false ? null : json_decode($body, true);
-    if (!is_array($data) || isset($data['errors'])) {
+    if (!is_array($data)) {
         fwrite(STDERR, "SonarQube API call failed: $path\n" . ($body ?: '') . "\n");
         exit(1);
     }
     return $data;
+}
+
+// Reads the measures. Metric names differ between SonarQube versions/modes, so a name the
+// server does not know is removed and the call is repeated (only names from CONDITIONS are tried).
+function fetchMeasures(array $query, array $metrics, string $token): array
+{
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $query['metricKeys'] = implode(',', $metrics);
+        $data = sonarGet('/api/measures/component', $query, $token);
+
+        if (!isset($data['errors'])) {
+            return $data['component']['measures'] ?? [];
+        }
+
+        $message = $data['errors'][0]['msg'] ?? '';
+        if (!preg_match('/metric keys are not found: (.+)$/', $message, $match)) {
+            fwrite(STDERR, "SonarQube API error: $message\n");
+            exit(1);
+        }
+        $unknown = array_map('trim', explode(',', $match[1]));
+        echo "Not available on this server (ignored): " . implode(', ', $unknown) . "\n";
+        $metrics = array_values(array_diff($metrics, $unknown));
+    }
+    fwrite(STDERR, "Could not read the measures from SonarQube.\n");
+    exit(1);
 }
 
 // A "new code" measure is in "value" (new API) or in "period.value" (older API)
@@ -85,12 +110,13 @@ if ($token === '') {
 $properties = readProperties(__DIR__ . '/../sonar-project.properties');
 $projectKey = $properties['sonar.projectKey'] ?? '';
 
-$allMetrics = [];
+// new_lines_to_cover tells if the change has any line that tests can cover
+$allMetrics = ['new_lines_to_cover'];
 foreach (CONDITIONS as $condition) {
     $allMetrics = array_merge($allMetrics, $condition['metrics']);
 }
 
-$query = ['component' => $projectKey, 'metricKeys' => implode(',', $allMetrics)];
+$query = ['component' => $projectKey];
 $prNumber = getenv('PR_NUMBER') ?: '';
 if ($prNumber !== '') {
     $query['pullRequest'] = $prNumber;
@@ -100,11 +126,15 @@ if ($prNumber !== '') {
     echo "Custom quality gate for branch main of $projectKey\n";
 }
 
-$data = sonarGet('/api/measures/component', $query, $token);
-
 $measures = [];
-foreach ($data['component']['measures'] ?? [] as $measure) {
+foreach (fetchMeasures($query, $allMetrics, $token) as $measure) {
     $measures[$measure['metric']] = measureValue($measure);
+}
+
+// A change with no coverable lines (for example only docs or CI files) has nothing to cover:
+// SonarQube then reports 0% coverage, which must not fail the gate.
+if (($measures['new_lines_to_cover'] ?? null) === 0.0) {
+    unset($measures['new_coverage']);
 }
 
 $failed = 0;
