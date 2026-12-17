@@ -24,3 +24,9 @@ node_modules/
 .phpunit.cache/
 coverage/
 .phpunit.result.cache
+
+# CI reports
+clover.xml
+cobertura.xml
+test-results.xml
+.scannerwork/

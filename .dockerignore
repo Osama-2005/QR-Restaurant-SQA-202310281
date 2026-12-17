@@ -26,3 +26,9 @@ composer.json
 composer.lock
 azure-pipelines.yml
 ci
+.github
+sonar-project.properties
+CHANGELOG.md
+CONTRIBUTING.md
+CLAUDE.md
+database
