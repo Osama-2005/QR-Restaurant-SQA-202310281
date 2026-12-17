@@ -9,6 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-17
+
+### Added
+- `BillCalculator` service: subtotal, 10% service charge, total and equal split of the bill (#11, risk R-03).
+- 8 unit tests for `BillCalculator`; coverage on new code 100%.
+
+### Fixed
+- #13: the first version had no tests and was blocked by the quality gate (coverage on new code 0%).
 ## [1.1.0] - 2026-12-17
 
 SQA course 603490, Phase 2: the quality toolchain designed in the SQA plan v1 is implemented.
