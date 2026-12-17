@@ -1,0 +1,21 @@
+# CODEOWNERS = the change control board (CCB) of this repository (SQA plan section 6, IEEE 828).
+# A pull request that touches a path below needs an approving review from its owner before merge
+# ("Require review from Code Owners" is on in the branch protection of main).
+# The last matching line wins.
+
+# Default owner of everything
+*                                   @Osama-2005
+
+# Quality toolchain: pipeline, gate, analysis settings. Changes here change how quality is enforced.
+/.github/                           @Osama-2005
+/ci/                                @Osama-2005
+/sonar-project.properties           @Osama-2005
+/Dockerfile                         @Osama-2005
+/docker-compose.yml                 @Osama-2005
+
+# Business logic with the highest quality risks (R-02 orders, R-03 bill, R-06 wait time)
+/src/services/                      @Osama-2005
+/tests/                             @Osama-2005
+
+# Database contract shared with the group (integration in Phase 3)
+/database/                          @Osama-2005

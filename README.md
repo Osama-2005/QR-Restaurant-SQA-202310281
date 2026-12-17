@@ -57,24 +57,27 @@ The pipeline runs the tests with coverage:
 php -d pcov.directory=. vendor/bin/phpunit --log-junit test-results.xml --coverage-cobertura coverage.xml
 ```
 
-Current result: 43 tests, 96.55% coverage. The CI quality gate requires at least 60%.
+Current result: 43 tests, 96.55% coverage. The CI coverage gate requires at least 70% (objective QO-05).
 
-## CI/CD pipeline
+## SQA toolchain (course 603490, Phase 2)
 
-Defined in [azure-pipelines.yml](azure-pipelines.yml). A stage runs only if the one before it passed.
+This repository is Osama Saleh's personal Phase 2 repository for **Software Quality Management & Process
+Improvement (603490)**. It implements the quality toolchain designed in the group SQA plan v1.
 
-1. **Build**: validate `composer.json`, check PHP syntax, build the Docker image.
-2. **Test**: PHPUnit with coverage and the coverage gate (minimum 60%).
-3. **Scan**: `composer audit` and a Trivy scan of the image. The build fails on a CRITICAL finding.
-4. **Package**: push the image to Docker Hub (`osamasaleh2005/qr-restaurant`) with the build number and `latest` as tags. Not done for pull requests.
-5. **Deploy**: manual approval on the environment `production`, deploy the image of the run to Azure App Service, then a smoke test on `/health.php` (and `index.php`). Only for `main`.
+| Area | Tool | Where |
+|---|---|---|
+| Change control | GitHub: protected `main`, pull requests, reviews, CODEOWNERS, templates, release tags | `.github/`, `CONTRIBUTING.md`, `CHANGELOG.md` |
+| Defect tracking | GitHub Issues + Projects board | `.github/ISSUE_TEMPLATE/`, `ci/setup-labels.sh` |
+| CI quality pipeline | GitHub Actions | `.github/workflows/quality.yml` |
+| Static analysis and quality gate | SonarQube Cloud (Set-up B) + custom gate as code | `sonar-project.properties`, `ci/sonar-gate.php` |
+| Environment | Docker, Docker Compose | `Dockerfile`, `docker-compose.yml` |
+| Supply chain | Dependabot, dependency review, composer audit, Trivy | `.github/dependabot.yml`, `quality.yml` |
 
-Branch protection is enabled on `main`.
+Quality gate (Phase 1 design): new bugs = 0, new vulnerabilities = 0, reliability / security / maintainability
+rating A on new code, security hotspots reviewed 100%, coverage on new code >= 70%, duplications on new code <= 3%.
+See [docs/sqa/traceability-matrix.md](docs/sqa/traceability-matrix.md).
 
-## Live deployment
-
-- App: https://qr-restaurant-osama-fjgjdqdrh4cpc6gt.uaenorth-01.azurewebsites.net
-- Health check: https://qr-restaurant-osama-fjgjdqdrh4cpc6gt.uaenorth-01.azurewebsites.net/health.php
+How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
@@ -86,4 +89,5 @@ Branch protection is enabled on `main`.
 
 ## Work tracking
 
-Work is tracked in Azure Boards, project **QR-Restaurant-Osama-Phase2**. Commits and pull requests reference work items as `AB#<id>`.
+Work is tracked with GitHub Issues and the GitHub Projects board of this repository. Older commits
+(before v1.0.0) reference Azure Boards work items as `AB#<id>` from course 603406.

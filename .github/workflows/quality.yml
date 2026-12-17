@@ -1,0 +1,182 @@
+# CI quality pipeline of the QR Restaurant Ordering System (SQA course 603490, Phase 2).
+# Implements the toolchain designed in the SQA plan v1 (section 10) and the Phase 1 feedback (item 7).
+#
+# Stages and what fails the build:
+#   1. Build        composer.json invalid, PHP syntax error            -> FAIL
+#   2. Test         any PHPUnit test fails                             -> FAIL
+#   3. Coverage     line coverage below 70% (objective QO-05)          -> FAIL
+#   4. SonarQube    quality gate of SonarQube Cloud fails              -> FAIL
+#   5. Custom gate  any Phase 1 gate condition not met (ci/sonar-gate.php) -> FAIL
+#   6. Security     composer audit finds a vulnerable package          -> FAIL
+#                   Trivy finds a CRITICAL fixable problem in the image -> FAIL
+#   7. Dependencies a pull request adds a dependency with a HIGH+ vulnerability -> FAIL
+#
+# Required status checks on main (branch protection): "quality", "docker-security", "dependency-review".
+
+name: quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Only read access by default (least privilege). Jobs ask for more when they need it.
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the old run, so we do not waste minutes
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COVERAGE_MIN: 70   # QO-05: coverage on code >= 70% (SQA plan v1.1, GQM table)
+
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Full history: SonarQube needs it to know which lines are new code (blame data)
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # PHP 8.2 like the production image, with pcov to measure coverage
+      - name: Set up PHP 8.2 with pcov
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: pcov
+          tools: composer:v2
+
+      # ---------- Stage 1: Build ----------
+      - name: Validate composer.json and composer.lock
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Check PHP syntax
+        run: |
+          find . -name "*.php" -not -path "./vendor/*" -print0 |
+            while IFS= read -r -d '' file; do
+              php -l "$file" > /dev/null || exit 1
+            done
+          echo "All PHP files have valid syntax"
+
+      # ---------- Stage 2: Unit tests with coverage ----------
+      # clover.xml is the coverage format SonarQube reads for PHP;
+      # cobertura.xml is read by our own coverage gate (ci/check-coverage.php)
+      - name: Run PHPUnit with coverage
+        run: >
+          php -d pcov.directory=. vendor/bin/phpunit
+          --log-junit test-results.xml
+          --coverage-clover clover.xml
+          --coverage-cobertura cobertura.xml
+
+      # ---------- Stage 3: Coverage gate (independent of SonarQube) ----------
+      - name: Coverage gate (minimum ${{ env.COVERAGE_MIN }}%)
+        run: php ci/check-coverage.php cobertura.xml "$COVERAGE_MIN"
+
+      # ---------- Stage 4: SonarQube Cloud analysis + its quality gate ----------
+      # sonar.qualitygate.wait=true makes this step wait for the result and FAIL if the gate fails.
+      # Pull requests from forks get no secrets, so the scan is skipped for them.
+      - name: SonarQube Cloud scan and quality gate
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: SonarSource/sonarqube-scan-action@v7
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+      # ---------- Stage 5: Custom gate as code (Phase 1 gate design) ----------
+      # Re-checks every condition of the Phase 1 gate design with the SonarQube Web API,
+      # so the design is enforced even on a plan where a custom gate cannot be created.
+      - name: Custom quality gate (Phase 1 design)
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: php ci/sonar-gate.php
+
+      # Keep the reports so they can be opened from the run page (evidence for IM5)
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            test-results.xml
+            clover.xml
+            cobertura.xml
+          retention-days: 30
+
+  docker-security:
+    name: docker-security
+    runs-on: ubuntu-latest
+    needs: quality
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          tools: composer:v2
+
+      # Fails if a package in composer.lock has a known vulnerability (risk R-10, OWASP A06)
+      - name: Composer audit
+        run: composer audit --locked
+
+      - name: Build Docker image
+        run: docker build -t qr-restaurant:${{ github.sha }} .
+
+      # Trivy 0.35.0 is the release that was NOT touched by the March 2026 supply-chain
+      # attack on trivy-action (CVE-2026-33634). Never use a moving tag for a security scanner.
+      - name: Trivy report (HIGH, MEDIUM) - does not fail
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: qr-restaurant:${{ github.sha }}
+          severity: HIGH,MEDIUM
+          ignore-unfixed: true
+          exit-code: '0'
+          format: table
+
+      - name: Trivy gate (CRITICAL) - fails the build
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: qr-restaurant:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+  dependency-review:
+    name: dependency-review
+    runs-on: ubuntu-latest
+    # Compares the dependencies of the pull request with main. On a push it has nothing to compare,
+    # so it passes; that way the required check is always reported.
+    steps:
+      - name: Checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+
+      - name: Dependency review
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+      - name: Nothing to review on push
+        if: github.event_name != 'pull_request'
+        run: echo "Dependency review runs on pull requests only."

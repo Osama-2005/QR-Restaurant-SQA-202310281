@@ -1,4 +1,6 @@
 # Local environment: PHP web server, MySQL database and phpMyAdmin.
+# Start: docker compose up -d --build   Check: docker compose ps (all services "healthy")
+# SonarQube is NOT here: the project uses SonarQube Cloud (Set-up B, SQA plan section 2.3).
 services:
   web:
     build:
@@ -10,8 +12,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Development only: the source folders are mounted so a change is visible without a rebuild.
+    # Read-only, so the container can never change the code on the host.
     volumes:
-      - .:/var/www/html
+      - ./public:/var/www/html/public:ro
+      - ./src:/var/www/html/src:ro
+      - ./includes:/var/www/html/includes:ro
+      - ./config:/var/www/html/config:ro
+    restart: unless-stopped
     environment:
       DB_HOST: ${DB_HOST}
       DB_PORT: ${DB_PORT}
@@ -43,8 +51,9 @@ services:
   phpmyadmin:
     image: phpmyadmin:5
     container_name: qr-restaurant-phpmyadmin
+    # Admin tool: only reachable from this computer (127.0.0.1), never from the network
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
     depends_on:
       db:
         condition: service_healthy

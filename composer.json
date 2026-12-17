@@ -2,6 +2,7 @@
     "name": "group2/qr-restaurant-system",
     "description": "QR-based restaurant ordering system (university project)",
     "type": "project",
+    "license": "proprietary",
     "require": {
         "php": ">=8.2"
     },
