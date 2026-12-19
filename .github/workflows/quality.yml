@@ -42,7 +42,7 @@ jobs:
     steps:
       # Full history: SonarQube needs it to know which lines are new code (blame data)
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up PHP 8.2
         uses: shivammathur/setup-php@v2
@@ -169,7 +169,7 @@ jobs:
     steps:
       - name: Checkout
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Dependency review
         if: github.event_name == 'pull_request'
