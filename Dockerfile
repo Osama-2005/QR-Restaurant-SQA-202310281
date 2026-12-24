@@ -2,7 +2,7 @@
 # Multi-stage: the "check" stage verifies the code; only the runtime folders reach the final image.
 
 # ---------- Stage 1: base runtime (Apache + PHP extensions) ----------
-FROM php:8.2-apache AS base
+FROM php:8.6-apache AS base
 
 # The base image can be older than Debian's latest security fixes, so "upgrade"
 # installs them (see docs/security-findings.md). Then add the PHP database extensions.
@@ -14,7 +14,7 @@ RUN apt-get update && apt-get upgrade -y \
 # ---------- Stage 2: check (never shipped) ----------
 # Copies only the code that runs in production and checks its PHP syntax.
 # A syntax error stops "docker build" here, so a broken image can never be produced.
-FROM php:8.2-cli AS check
+FROM php:8.5-cli AS check
 WORKDIR /app
 COPY public/   public/
 COPY src/      src/
